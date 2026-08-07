@@ -110,10 +110,14 @@ export class IFrameController {
 
       const timeoutMs = this.config.initializationTimeoutMs ?? 30000;
       const timeoutId = setTimeout(() => {
+        window.removeEventListener("message", handshakeListener);
         reject(new Error(`Iframe initialization timeout after ${timeoutMs}ms`));
       }, timeoutMs);
 
-      // Set up one-time listener for initialization handshake
+      // Set up listener for initialization handshake.
+      // Do NOT use { once: true } — React's scheduler uses postMessage internally
+      // for render scheduling, and those non-JSON messages would consume a once-listener
+      // before the iframe's real init message arrives.
       const handshakeListener = (event: MessageEvent) => {
         const parseResult = this.parseIncomingMessage(event.data);
 
@@ -122,6 +126,8 @@ export class IFrameController {
           parseResult.message?.type === MessageType.CONTROL &&
           parseResult.message?.method === SystemControlMethod.INITIALIZE_CONNECTION
         ) {
+          // Remove listener manually only on successful handshake match
+          window.removeEventListener("message", handshakeListener);
           clearTimeout(timeoutId);
           this.lifecycleState = IFrameLifecycleState.COMMUNICATION_READY;
 
@@ -140,7 +146,7 @@ export class IFrameController {
         }
       };
 
-      window.addEventListener("message", handshakeListener, { once: true });
+      window.addEventListener("message", handshakeListener);
     });
   }
 
